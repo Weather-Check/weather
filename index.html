@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Historic Max Temperature</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f5f4f0;--card:#fff;--text:#1a1a18;--muted:#6b6b66;--border:rgba(0,0,0,0.1);--accent:#d44c3a;--input-bg:#fff;--grid:rgba(0,0,0,0.07);--tick:#6b6b66}
+@media(prefers-color-scheme:dark){:root{--bg:#141413;--card:#1f1f1d;--text:#e8e7e2;--muted:#8a8a85;--border:rgba(255,255,255,0.1);--input-bg:#2a2a28;--grid:rgba(255,255,255,0.07);--tick:#8a8a85}}
+body{font-family:Georgia,serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:3rem 1.25rem 4rem}
+header{text-align:center;margin-bottom:2.5rem;max-width:560px}
+h1{font-size:clamp(1.6rem,4vw,2.4rem);font-weight:400;letter-spacing:-0.02em;margin-bottom:.6rem}
+header p{font-size:.95rem;color:var(--muted);font-family:system-ui,sans-serif;line-height:1.6}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.5rem;width:100%;max-width:640px;margin-bottom:1.25rem}
+.row{display:flex;gap:8px}
+input{flex:1;padding:.7rem 1rem;font-size:.95rem;font-family:system-ui,sans-serif;background:var(--input-bg);color:var(--text);border:1px solid var(--border);border-radius:8px;outline:none;transition:border-color .15s}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(212,76,58,.12)}
+button{padding:.7rem 1.25rem;font-size:.9rem;font-family:system-ui,sans-serif;font-weight:500;background:var(--accent);color:#fff;border:none;border-radius:8px;cursor:pointer;white-space:nowrap;transition:opacity .15s}
+button:hover{opacity:.85}
+button:disabled{opacity:.4;cursor:default}
+.err{display:none;margin-top:.75rem;padding:.65rem .9rem;font-size:.875rem;font-family:system-ui,sans-serif;background:#fdecea;color:#b32b1d;border-radius:8px;border-left:3px solid #e24b3a}
+@media(prefers-color-scheme:dark){.err{background:#2e1a18;color:#f4786b}}
+.spinner-wrap{display:none;text-align:center;padding:1rem;font-size:.9rem;color:var(--muted);font-family:system-ui,sans-serif}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.results{display:none;width:100%;max-width:640px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:1.25rem}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:.9rem 1rem}
+.stat-label{font-size:.72rem;color:var(--muted);font-family:system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.3rem}
+.stat-value{font-size:1rem;font-weight:600;font-family:system-ui,sans-serif}
+.big{font-size:1.9rem;color:var(--accent)}
+.big-blue{font-size:1.9rem;color:#2d7dd2}
+.chart-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem}
+.legend{display:flex;gap:16px;margin-bottom:10px;font-size:.8rem;color:var(--muted);font-family:system-ui,sans-serif}
+.dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.chart-wrap{position:relative;width:100%;height:260px}
+footer{margin-top:2.5rem;font-size:.78rem;color:var(--muted);font-family:system-ui,sans-serif;text-align:center}
+footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Historic Max Temperature</h1>
+  <p>Enter any city or place to see the average of daily maximum temperatures over the past 12 months.</p>
+</header>
+
+<div class="card">
+  <div class="row">
+    <input type="text" id="addr" placeholder="e.g. Zurich, Tokyo, New York…" autocomplete="off"/>
+    <button id="btn" onclick="run()">Look up →</button>
+  </div>
+  <div class="err" id="err"></div>
+</div>
+
+<div class="spinner-wrap" id="loading"><span class="spinner"></span>Fetching weather data…</div>
+
+<div class="results" id="results">
+  <div class="stats">
+    <div class="stat" style="grid-column:span 2">
+      <div class="stat-label">Location</div>
+      <div class="stat-value" id="sLoc"></div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Avg max temp</div>
+      <div class="stat-value big" id="sAvg"></div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Highest max temp</div>
+      <div class="stat-value big-blue" id="sMax"></div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Days measured</div>
+      <div class="stat-value" id="sDays"></div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Hottest day</div>
+      <div class="stat-value" id="sHot"></div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Coldest max</div>
+      <div class="stat-value" id="sCold"></div>
+    </div>
+  </div>
+  <div class="chart-card">
+    <div class="legend">
+      <span><span class="dot" style="background:rgba(212,76,58,.6)"></span>Daily max °C</span>
+      <span><span class="dot" style="background:#2d7dd2"></span>Monthly avg °C</span>
+    </div>
+    <div class="chart-wrap"><canvas id="chart"></canvas></div>
+  </div>
+</div>
+
+<footer>
+  Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+let myChart = null;
+
+document.getElementById('addr').addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
+
+function showErr(msg) {
+  const el = document.getElementById('err');
+  el.textContent = msg;
+  el.style.display = msg ? 'block' : 'none';
+}
+
+function fmtDate(d) {
+  return d.toISOString().split('T')[0];
+}
+
+async function run() {
+  const addr = document.getElementById('addr').value.trim();
+  if (!addr) return;
+  showErr('');
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('btn').disabled = true;
+
+  try {
+    const geoResp = await fetch(
+      'https://geocoding-api.open-meteo.com/v1/search?name=' +
+      encodeURIComponent(addr) + '&count=1&language=en&format=json'
+    );
+    if (!geoResp.ok) throw new Error('Geocoding request failed (HTTP ' + geoResp.status + ')');
+    const geoJson = await geoResp.json();
+    if (!geoJson.results || geoJson.results.length === 0)
+      throw new Error('Place not found. Try a city name like "Paris" or "London".');
+
+    const loc = geoJson.results[0];
+    const lat = loc.latitude;
+    const lon = loc.longitude;
+    const locLabel = [loc.name, loc.admin1, loc.country].filter(Boolean).join(', ');
+
+    const end = new Date();
+    end.setDate(end.getDate() - 1);
+    const start = new Date(end);
+    start.setFullYear(start.getFullYear() - 1);
+
+    const wxResp = await fetch(
+      'https://archive-api.open-meteo.com/v1/archive' +
+      '?latitude=' + lat.toFixed(4) +
+      '&longitude=' + lon.toFixed(4) +
+      '&start_date=' + fmtDate(start) +
+      '&end_date=' + fmtDate(end) +
+      '&daily=temperature_2m_max&timezone=auto'
+    );
+    if (!wxResp.ok) throw new Error('Weather request failed (HTTP ' + wxResp.status + ')');
+    const wx = await wxResp.json();
+    if (wx.error) throw new Error(wx.reason || 'Weather API error');
+    if (!wx.daily || !wx.daily.time || wx.daily.time.length === 0)
+      throw new Error('No weather data returned for this location.');
+
+    const dates = wx.daily.time;
+    const rawTemps = wx.daily.temperature_2m_max;
+    const days = [];
+    for (let i = 0; i < dates.length; i++) {
+      if (rawTemps[i] !== null && rawTemps[i] !== undefined) {
+        days.push({ date: dates[i], t: rawTemps[i] });
+      }
+    }
+    if (days.length === 0) throw new Error('No valid temperature data for this location.');
+
+    const avg = days.reduce((s, d) => s + d.t, 0) / days.length;
+    const hot = days.reduce((a, b) => b.t > a.t ? b : a);
+    const cold = days.reduce((a, b) => b.t < a.t ? b : a);
+
+    // Monthly averages for line overlay
+    const byMonth = {};
+    days.forEach(d => {
+      const m = d.date.slice(0, 7);
+      if (!byMonth[m]) byMonth[m] = [];
+      byMonth[m].push(d.t);
+    });
+    const lineData = new Array(days.length).fill(null);
+    Object.entries(byMonth).forEach(([m, vals]) => {
+      const monthIdxs = days.reduce((arr, d, i) => { if (d.date.startsWith(m)) arr.push(i); return arr; }, []);
+      const midIdx = monthIdxs[Math.floor(monthIdxs.length / 2)];
+      if (midIdx !== undefined) {
+        lineData[midIdx] = parseFloat((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1));
+      }
+    });
+
+    // Update stats
+    document.getElementById('sLoc').textContent = locLabel;
+    document.getElementById('sAvg').textContent = avg.toFixed(1) + ' °C';
+    document.getElementById('sMax').textContent = hot.t.toFixed(1) + ' °C';
+    document.getElementById('sDays').textContent = days.length;
+    document.getElementById('sHot').textContent = hot.t.toFixed(1) + ' °C — ' + hot.date;
+    document.getElementById('sCold').textContent = cold.t.toFixed(1) + ' °C — ' + cold.date;
+
+    // Draw chart
+    if (myChart) { myChart.destroy(); myChart = null; }
+
+    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const gridCol = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
+    const tickCol = isDark ? '#8a8a85' : '#6b6b66';
+
+    const shownLabels = new Set();
+    const xLabels = days.map(d => {
+      const m = d.date.slice(0, 7);
+      if (!shownLabels.has(m)) { shownLabels.add(m); return m; }
+      return '';
+    });
+
+    myChart = new Chart(document.getElementById('chart'), {
+      data: {
+        labels: xLabels,
+        datasets: [
+          {
+            type: 'bar',
+            label: 'Daily max °C',
+            data: days.map(d => d.t),
+            backgroundColor: 'rgba(212,76,58,0.5)',
+            borderWidth: 0,
+            barPercentage: 1.0,
+            categoryPercentage: 1.0,
+            order: 2
+          },
+          {
+            type: 'line',
+            label: 'Monthly avg °C',
+            data: lineData,
+            borderColor: '#2d7dd2',
+            backgroundColor: 'transparent',
+            borderWidth: 2.5,
+            pointRadius: lineData.map(v => v !== null ? 5 : 0),
+            pointBackgroundColor: '#2d7dd2',
+            spanGaps: true,
+            tension: 0.4,
+            order: 1
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: items => days[items[0].dataIndex]?.date || '',
+              label: ctx => ctx.parsed.y !== null ? ctx.parsed.y.toFixed(1) + ' °C' : null
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { maxRotation: 0, autoSkip: false, font: { size: 11 }, color: tickCol },
+            grid: { display: false }
+          },
+          y: {
+            ticks: { font: { size: 11 }, color: tickCol, callback: v => v + '°' },
+            grid: { color: gridCol }
+          }
+        }
+      }
+    });
+
+    document.getElementById('results').style.display = 'block';
+
+  } catch (e) {
+    showErr(e.message || 'Something went wrong. Please try again.');
+  } finally {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('btn').disabled = false;
+  }
+}
+</script>
+</body>
+</html>
